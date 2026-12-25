@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>In the dark</title>
+<meta name="claude:search" content="An animated dark web page that opens on a pitch-black screen and reveals world landscapes one at a time, starting with a 3D night flight away from a city monument, each with its own music. It ends on a gift card for a night at a theatre performed in the dark. Like an interactive invitation, a digital gift card or a short audiovisual journey.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,500&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#ece6dc;--dim:#8c857b}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#000;color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+.layer{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;text-align:center;padding:24px;pointer-events:none;opacity:0;transition:opacity 1.6s ease}
+.layer.on{opacity:1;pointer-events:auto}
+.serif{font-family:"Cormorant Garamond",Georgia,serif;font-style:italic;font-weight:500}
+#intro p{margin:0 0 10px;opacity:0;transition:opacity 2s ease}
+#intro.on p{opacity:1}
+#intro .l1{font-size:clamp(30px,6vw,52px);line-height:1.1}
+#intro .l2{color:var(--dim);transition-delay:1.6s}
+#intro .l3{color:var(--dim);transition-delay:3.2s}
+#intro button,#intro small{opacity:0;transition:opacity 1.5s ease 4.8s}
+#intro.on button,#intro.on small{opacity:1}
+button{font:inherit;color:var(--ink);background:none;border:1px solid #3a3631;border-radius:999px;padding:12px 26px;min-height:44px;cursor:pointer}
+button:hover{border-color:#8c857b}
+button:focus-visible{outline:2px solid #d9b38c;outline-offset:3px}
+#go{margin-top:28px}
+#intro small{display:block;margin-top:14px;color:#5e5953;font-size:13px}
+#cap{place-content:end center;padding-bottom:max(120px,16vh)}
+#cap h2{margin:0;font-size:clamp(34px,7vw,56px);line-height:1.05}
+#cap p{margin:6px 0 0;color:var(--dim)}
+#ui{position:fixed;left:0;right:0;bottom:0;display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;opacity:0;transition:opacity 1s}
+#ui.on{opacity:.75}
+#ui button{padding:8px 16px;min-height:40px;font-size:13px;border-color:#2a2724}
+#dots{display:flex;gap:4px}
+#dots button{width:28px;height:40px;min-height:40px;padding:0;border:0;border-radius:0;position:relative}
+#dots button::after{content:"";position:absolute;left:9px;top:16px;width:9px;height:9px;border-radius:50%;background:#3a3631;transition:background .4s}
+#dots button[aria-current="true"]::after{background:#d9b38c}
+#end h1{margin:6px 0 4px;font-size:clamp(36px,7.5vw,60px);line-height:1.05}
+#end p{margin:4px 0;opacity:0;transform:translateY(6px);transition:opacity 1.4s,transform 1.4s}
+#end.on p{opacity:1;transform:none}
+#end .k{color:var(--dim)}
+#end .d{font-size:20px}
+#end p:nth-child(2){transition-delay:1.2s}
+#end p:nth-child(3){transition-delay:2.4s}
+#end p:nth-child(4){transition-delay:3.2s}
+#end p:nth-child(5){transition-delay:4.4s}
+#end p:nth-child(6){transition-delay:5.6s}
+#end button{margin-top:22px}
+@media (prefers-reduced-motion:reduce){.layer,#intro p,#end p{transition-duration:.3s}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-hidden="true"></canvas>
+<video id="v" muted playsinline preload="auto" hidden></video>
+
+<div id="intro" class="layer">
+  <p class="l1 serif">You won’t see a thing.</p>
+  <p class="l2">You’ll touch, smell, taste and listen.</p>
+  <p class="l3">Every sense but sight will lead the way.</p>
+  <button id="go" type="button">Enter the dark</button>
+  <small>Sound on, headphones even better</small>
+</div>
+
+<div id="cap" class="layer" aria-live="polite"><h2 id="cn" class="serif"></h2><p id="cs"></p></div>
+
+<div id="end" class="layer">
+  <p class="k">The real journey begins on Saturday.</p>
+  <p><span class="serif" style="font-size:clamp(36px,7.5vw,60px);line-height:1.05;display:block">Sabores y Sonidos del Mundo</span><span class="k">Flavors and Sounds of the World</span></p>
+  <p class="d">Saturday, December 26 · 8:00 PM</p>
+  <p class="k">Teatro Ciego · Palermo, Buenos Aires</p>
+  <p class="k">Two tickets. No light, just every other sense.</p>
+  <p><button id="again" type="button">Start again</button></p>
+</div>
+
+<nav id="ui" aria-label="Controls">
+  <button id="snd" type="button">Mute</button>
+  <div id="dots"></div>
+  <button id="nx" type="button">Next</button>
+</nav>
+
+<script>
+{
+const cv = document.getElementById('c'), x = cv.getContext('2d');
+const $ = id => document.getElementById(id);
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let W, H, dpr, s, cx, gy;
+function size(){
+  dpr = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  s = Math.min(W * 0.95, H * 0.85); cx = W / 2; gy = H * 0.72;
+}
+size(); addEventListener('resize', size);
+
+/* ---------- drawing helpers (unit space: x across, y up from horizon) ---------- */
+const P = (a, b) => [cx + a * s, gy - b * s];
+const M = (a, b) => x.moveTo(...P(a, b));
+const L = (a, b) => x.lineTo(...P(a, b));
+const Q = (a, b, c, d) => x.quadraticCurveTo(...P(a, b), ...P(c, d));
+const C = (a, b, c, d, e, f) => x.bezierCurveTo(...P(a, b), ...P(c, d), ...P(e, f));
+function poly(pts){ x.beginPath(); pts.forEach(([a, b], i) => i ? L(a, b) : M(a, b)); x.closePath(); x.fill(); }
+function rect(a, b, w, h){ const [px, py] = P(a, b + h); x.fillRect(px, py, w * s, h * s); }
+function line(w){ x.lineWidth = w * s; x.stroke(); }
+const sm = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+const rgba = (c, a) => `rgba(${c},${Math.max(0, a).toFixed(3)})`;
+function glow(a, b, r, c, al){
+  const [px, py] = P(a, b), g = x.createRadialGradient(px, py, 0, px, py, r * s);
+  g.addColorStop(0, rgba(c, al)); g.addColorStop(1, rgba(c, 0));
+  x.fillStyle = g; x.fillRect(px - r * s, py - r * s, 2 * r * s, 2 * r * s);
+}
+const fract = v => v - Math.floor(v);
+const rnd = n => fract(Math.sin(n * 91.345) * 43758.5453);
+
+/* ---------- scenes: original silhouettes ---------- */
+function farol(a){
+  rect(a - .003, 0, .006, .29);
+  poly([[a - .022, .29], [a + .022, .29], [a + .014, .335], [a - .014, .335]]);
+  poly([[a - .018, .335], [a + .018, .335], [a, .355]]);
+}
+function palm(a, h, dir){
+  x.lineCap = 'round';
+  x.beginPath(); M(a, 0); Q(a - .03 * dir, h * .6, a + .02 * dir, h); line(.012);
+  const tx = a + .02 * dir, ty = h;
+  for (let j = 0; j < 7; j++){
+    const an = Math.PI * (j / 6), ex = tx + Math.cos(an) * .12, ey = ty + Math.sin(an) * .05 - .05;
+    x.beginPath(); M(tx, ty); Q(tx + Math.cos(an) * .06, ty + .045, ex, ey); line(.008);
+  }
+}
+const S = [
+{ name:'Buenos Aires', sub:'Nostalgic tango', col:'255,168,92', len:16, video:'obelisco.mp4', slug:'buenos-aires',
+  draw(k){
+    for (let a = -1.7; a < 1.7; a += .066){ const h = .03 + .07 * rnd(a * 7 + 3); rect(a, 0, .062, h); }
+    poly([[-.036, 0], [.036, 0], [.024, .55], [0, .605], [-.024, .55]]);
+    farol(.32); farol(-.34);
+  },
+  after(k){ glow(.32, .31, .07, '255,214,150', .9 * k); glow(-.34, .31, .07, '255,214,150', .9 * k); }
+},
+{ name:'Mexico', sub:'Romantic boleros', col:'255,92,112', len:19.2, video:'teotihuacan.mp4', slug:'mexico',
+  draw(k){
+    for (let i = 0; i < 5; i++){ const w = .52 - i * .085; rect(-w / 2, i * .055, w, .056); }
+    rect(-.06, .275, .12, .07); rect(-.075, .345, .15, .016);
+    x.lineCap = 'round';
+    x.beginPath(); M(.5, 0); L(.5, .32); line(.045);
+    x.beginPath(); M(.5, .14); L(.44, .14); L(.44, .23); line(.034);
+    x.beginPath(); M(.5, .19); L(.56, .19); L(.56, .27); line(.034);
+    for (let a = -1; a <= 1.01; a += .25) poly([[-.51, 0], [-.49, 0], [-.5 + a * .13, .1 + .07 * (1 - Math.abs(a))]]);
+  },
+  after(k, t){
+    x.fillStyle = rgba('255,92,112', .14 * k);
+    for (let i = 1; i < 5; i++) rect(-.04, i * .055 - .003, .08, .004);
+    const hues = ['255,92,140', '255,170,60', '60,210,200', '200,120,255'];
+    x.strokeStyle = rgba('200,200,200', .15 * k); x.beginPath(); M(-1, .66); Q(0, .56, 1, .66); line(.002);
+    for (let i = 0; i < 13; i++){
+      const a = -.9 + i * .15, y = .66 - .1 * (1 - (a * a)) + .005 * Math.sin(t * 1.6 + i);
+      x.fillStyle = rgba(hues[i % 4], .55 * k);
+      poly([[a - .03, y], [a + .03, y], [a + .03, y - .05], [a, y - .065], [a - .03, y - .05]]);
+    }
+  }
+},
+{ name:'France', sub:'Soft melodies', col:'146,150,255', len:15.6, video:'paris.mp4', slug:'france',
+  draw(k){
+    x.beginPath(); M(-.17, 0); Q(-.07, .12, -.035, .3); L(-.013, .52); L(-.006, .6); L(0, .64);
+    L(.006, .6); L(.013, .52); L(.035, .3); Q(.07, .12, .17, 0); L(.11, 0); Q(0, .2, -.11, 0); x.closePath(); x.fill();
+    rect(-.1, .11, .2, .018); rect(-.045, .29, .09, .014);
+    x.beginPath(); M(0, .64); L(0, .69); line(.004);
+    rect(.397, 0, .006, .26);
+    x.beginPath(); M(.4, .25); Q(.4, .29, .43, .28); M(.4, .25); Q(.4, .29, .37, .28); line(.005);
+    poly([[.42, .28], [.44, .28], [.436, .255], [.424, .255]]); poly([[.36, .28], [.38, .28], [.376, .255], [.364, .255]]);
+    rect(-.5, .05, .15, .012); rect(-.49, 0, .006, .05); rect(-.36, 0, .006, .05); rect(-.5, .07, .15, .01);
+  },
+  after(k){
+    glow(.43, .265, .05, '220,220,255', .8 * k); glow(.37, .265, .05, '220,220,255', .8 * k);
+    const [mx, my] = P(.55, .6);
+    x.fillStyle = rgba('230,230,255', .7 * k); x.beginPath(); x.arc(mx, my, .035 * s, 0, 7); x.fill();
+    x.fillStyle = '#000'; x.beginPath(); x.arc(mx + .014 * s, my - .008 * s, .032 * s, 0, 7); x.fill();
+  }
+},
+{ name:'Brazil', sub:'Bossa nova', col:'80,214,170', len:16, video:'brazil.mp4', slug:'brazil',
+  draw(k){
+    x.beginPath(); M(-.12, 0); C(-.02, .2, .02, .43, .13, .43); C(.24, .43, .28, .2, .36, 0); x.closePath(); x.fill();
+    x.beginPath(); M(-.52, 0); C(-.42, .12, -.36, .2, -.29, .2); C(-.22, .2, -.18, .1, -.1, 0); x.closePath(); x.fill();
+    x.beginPath(); M(-.29, .2); Q(-.08, .27, .12, .43); line(.002);
+    rect(-.1, .262, .025, .018);
+    palm(.52, .3, 1); palm(-.62, .22, -1); palm(.66, .18, 1);
+  },
+  after(k, t){
+    for (let i = 0; i < 5; i++){
+      x.strokeStyle = rgba('80,214,170', (.3 - i * .05) * k); x.lineWidth = 1.2; x.beginPath();
+      for (let px = 0; px <= W; px += 12){ const py = gy + 10 + i * 12 + Math.sin(px * .02 + t * 1.2 + i) * 2; px ? x.lineTo(px, py) : x.moveTo(px, py); }
+      x.stroke();
+    }
+  },
+  ground: true
+},
+{ name:'Japan', sub:'Introspective music', col:'255,158,198', len:14.4, video:'kiyomizu.mp4', slug:'japan',
+  draw(k){
+    const b = x.shadowBlur; x.shadowBlur = b * .4; x.fillStyle = '#07070a';
+    poly([[-.78, 0], [-.17, .33], [-.05, .345], [.05, .33], [.62, 0]]);
+    x.shadowBlur = b; x.fillStyle = '#020203';
+    poly([[.11, 0], [.128, 0], [.124, .3], [.114, .3]]); poly([[.272, 0], [.29, 0], [.286, .3], [.276, .3]]);
+    rect(.085, .245, .23, .016); rect(.08, .29, .24, .02); rect(.195, .25, .01, .04);
+    x.beginPath(); M(.05, .34); Q(.2, .305, .35, .34); L(.345, .312); Q(.2, .285, .055, .312); x.closePath(); x.fill();
+  },
+  after(k){
+    x.fillStyle = rgba('255,236,244', .28 * k);
+    poly([[-.17, .33], [-.05, .345], [.05, .33], [.09, .295], [.04, .28], [0, .3], [-.05, .27], [-.1, .29], [-.2, .31]]);
+  },
+  particles: 'petals'
+}
+];
+
+/* ---------- particles ---------- */
+const motes = Array.from({length: reduce ? 20 : 60}, (_, i) => ({x: rnd(i + 100), y: rnd(i + 200), v: .004 + .01 * rnd(i + 300), p: rnd(i + 400) * 6}));
+let extra = [];
+function initExtra(kind){
+  extra = kind ? Array.from({length: reduce ? 14 : 40}, (_, i) => ({x: Math.random(), y: kind === 'petals' ? Math.random() : 1 + Math.random() * .6, v: .02 + .03 * Math.random(), p: Math.random() * 6, kind})) : [];
+}
+
+/* ---------- audio: synthesized in the browser ---------- */
+let A = null, master, dry, wet, bus = null, muted = false;
+const SEMI = {C:0, D:2, E:4, F:5, G:7, A:9, B:11};
+function fq(n){ const m = /^([A-G])(#|b)?(-?\d)$/.exec(n); return 440 * 2 ** ((12 * (+m[3] + 1) + SEMI[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) - 69) / 12); }
+function initAudio(){
+  A = new (window.AudioContext || window.webkitAudioContext)();
+  master = A.createGain(); master.gain.value = .9;
+  const comp = A.createDynamicsCompressor(); master.connect(comp); comp.connect(A.destination);
+  dry = A.createGain(); dry.gain.value = .8; dry.connect(master);
+  const rv = A.createConvolver(), len = A.sampleRate * 3, ir = A.createBuffer(2, len, A.sampleRate);
+  for (let ch = 0; ch < 2; ch++){ const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3; }
+  rv.buffer = ir; wet = A.createGain(); wet.gain.value = .35; wet.connect(rv); rv.connect(master);
+}
+function osc(type, f, t, end, out, g = 1){
+  const o = A.createOscillator(); o.type = type; o.frequency.value = f;
+  if (g !== 1){ const gg = A.createGain(); gg.gain.value = g; o.connect(gg); gg.connect(out); } else o.connect(out);
+  o.start(t); o.stop(end); return o;
+}
+function env(t, a, peak, end, hold){
+  const g = A.createGain(); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a);
+  if (hold){ g.gain.setValueAtTime(peak, hold); }
+  g.gain.exponentialRampToValueAtTime(.0001, end); return g;
+}
+function play(t, n, d, inst, v, out){
+  const f = typeof n === 'number' ? n : fq(n); let g, e;
+  switch (inst){
+    case 'koto': e = t + Math.max(d, 1.3); g = env(t, .004, .32 * v, e); osc('triangle', f, t, e, g); osc('sine', f * 2, t, e, g, .3); break;
+    case 'piano': e = t + d + 1.8; g = env(t, .01, .28 * v, e); osc('sine', f, t, e, g); osc('triangle', f, t, e, g, .25); break;
+    case 'band': { e = t + d + .14; g = env(t, .05, .1 * v, e, t + d);
+      const lp = A.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1700; lp.connect(g);
+      osc('sawtooth', f * 1.003, t, e, lp); osc('sawtooth', f * .997, t, e, lp); break; }
+    case 'guitar': { e = t + 1.2; g = env(t, .005, .16 * v, e);
+      const lp = A.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2200; lp.connect(g);
+      osc('triangle', f, t, e, lp); osc('sawtooth', f, t, e, lp, .4); break; }
+    case 'bass': e = t + Math.max(d, .6); g = env(t, .01, .34 * v, e); osc('triangle', f, t, e, g); break;
+    case 'flute': { e = t + d + .28; g = env(t, .12, .15 * v, e, t + d);
+      const o = osc('sine', f, t, e, g); osc('triangle', f, t, e, g, .15);
+      const l = A.createOscillator(), lg = A.createGain(); l.frequency.value = 5; lg.gain.value = f * .006; l.connect(lg); lg.connect(o.frequency); l.start(t + .25); l.stop(e); break; }
+    case 'ranat': e = t + .45; g = env(t, .002, .24 * v, e); osc('sine', f, t, e, g); osc('sine', f * 3.98, t, e, g, .22); break;
+    case 'ching': e = t + (v > .6 ? .9 : .14); g = env(t, .001, .045 * v, e); osc('sine', 2637, t, e, g); osc('sine', 3951, t, e, g, .6); break;
+    case 'thon': { e = t + .35; g = env(t, .004, .45 * v, e); const o = osc('sine', 95, t, e, g); o.frequency.exponentialRampToValueAtTime(52, t + .22); break; }
+  }
+  g.connect(out);
+}
+function seq(t0, b, arr, inst, v, out){ let t = t0; for (const [n, d] of arr){ if (n) play(t, n, d * b * .95, inst, v, out); t += d * b; } return t; }
+function chord(t, ns, d, inst, v, out, strum = 0){ ns.forEach((n, i) => play(t + i * strum, n, d, inst, v, out)); }
+
+/* Buenos Aires: original tango sketch in D minor (bandoneón-like reeds, marcato bass) */
+S[0].music = (t0, o) => {
+  const b = .5, ch = [['D2','A2',['F3','A3','D4']],['D2','A2',['F3','A3','D4']],['A1','E2',['G3','C#4','E4']],['A1','E2',['G3','C#4','E4']],
+    ['D2','A2',['F3','A3','D4']],['G1','D2',['G3','Bb3','D4']],['A1','E2',['G3','C#4','E4']],['D2','A2',['F3','A3','D4']]];
+  ch.forEach(([r, fi, c], i) => { const tb = t0 + i * 4 * b;
+    play(tb, r, .4, 'bass', 1, o); play(tb + 2 * b, fi, .4, 'bass', .9, o);
+    if (i < 7) for (let q = 0; q < 4; q++) chord(tb + q * b, c, .16, 'band', q % 2 ? .45 : .75, o); else chord(tb, c, 1.8, 'band', .6, o); });
+  seq(t0, b, [['A4',.5],['D5',.5],['F5',.5],['E5',.5],['D5',1],['A4',1], ['Bb4',.5],['A4',.5],['G4',.5],['F4',.5],['E4',1],['D4',1],
+    ['E4',.5],['A4',.5],['C#5',.5],['E5',.5],['G5',1.5],['F5',.5], ['E5',.5],['D5',.5],['C#5',.5],['Bb4',.5],['A4',2],
+    ['A4',.5],['D5',.5],['F5',.5],['A5',.5],['G5',1],['F5',1], ['Bb4',.5],['D5',.5],['G5',.5],['F5',.5],['E5',1],['D5',1],
+    ['C#5',.75],['E5',.25],['G5',.5],['Bb5',.5],['A5',1],['G5',.5],['E5',.5], ['D5',3]], 'band', 1.3, o);
+};
+/* México: original bolero sketch in A minor (nylon guitar, soft flute voice) */
+S[1].music = (t0, o) => {
+  const b = .6, Am = ['A1','E2',['A3','C4','E4']], Dm = ['D2','A2',['A3','D4','F4']], E7 = ['E2','B1',['G#3','B3','D4']];
+  [Am, Am, Dm, E7, Dm, Am, E7, Am].forEach(([r, fi, c], i) => { const tb = t0 + i * 4 * b;
+    play(tb, r, .5, 'bass', 1, o); play(tb + 2 * b, fi, .5, 'bass', .85, o);
+    for (const q of [1, 1.5, 3]) chord(tb + q * b, c, .5, 'guitar', q === 1.5 ? .5 : .75, o, .018); });
+  seq(t0, b, [['E5',1.5],['D5',.5],['C5',1],['B4',1], ['C5',.5],['B4',.5],['A4',2],['E4',1], ['F4',.5],['A4',.5],['D5',1.5],['C5',.5],['B4',1],
+    ['B4',.5],['C5',.5],['B4',.5],['G#4',.5],['E4',2], ['D5',1.5],['E5',.5],['F5',1],['D5',1], ['C5',1.5],['B4',.5],['A4',1],['E5',1],
+    ['D5',.5],['C5',.5],['B4',.5],['G#4',.5],['B4',2], ['A4',3]], 'flute', 1.1, o);
+};
+/* París: Erik Satie, Gymnopédie No. 1 (1888, public domain), opening phrase */
+S[2].music = (t0, o) => {
+  const b = .65;
+  for (let i = 0; i < 8; i++){ const tb = t0 + i * 3 * b, g = i % 2 === 0;
+    play(tb, g ? 'G2' : 'D2', 2.6 * b, 'piano', .9, o); chord(tb + b, g ? ['B3','D4','F#4'] : ['A3','C#4','F#4'], 1.9 * b, 'piano', .45, o); }
+  seq(t0 + 3 * b, b, [[null,1],['F#5',1],['A5',1],['G5',1],['F#5',1],['C#5',1],['B4',1],['C#5',1],['D5',1],['A4',3],['F#4',6]], 'piano', 1, o);
+};
+/* Brasil: original bossa nova sketch (syncopated guitar, soft melody) */
+S[3].music = (t0, o) => {
+  const b = .5, ch = [['C2','G2',['E4','G4','B4']],['A1','E2',['E4','G4','C5']],['D2','A2',['F4','A4','C5']],['G1','D2',['F4','B4','D5']],
+    ['E2','B1',['D4','G4','B4']],['A1','E2',['G4','C#5','E5']],['D2','A2',['F4','A4','C5']],['G1','D2',['F4','B4','D5']]];
+  ch.forEach(([r, fi, c], i) => { const tb = t0 + i * 4 * b;
+    play(tb, r, 1.2, 'bass', .95, o); play(tb + 2 * b, fi, 1.2, 'bass', .8, o);
+    for (const e of (i % 2 ? [2, 5] : [0, 3, 6])) chord(tb + e * b / 2, c, .35, 'guitar', .6, o, .012); });
+  seq(t0, b, [[null,.5],['E5',.5],['G5',1],['E5',.5],['D5',1.5], ['C5',1.5],['E5',.5],[null,2], [null,.5],['F5',.5],['A5',1],['F5',.5],['E5',1.5], ['D5',2],[null,2],
+    [null,.5],['B4',.5],['D5',1],['G5',.5],['F#5',1.5], ['E5',1.5],['C#5',.5],[null,2], [null,.5],['F5',.5],['E5',.5],['D5',.5],['C5',1],['A4',1], ['B4',1],['D5',1],['C5',2]], 'flute', 1, o);
+};
+/* Japón: Sakura Sakura (traditional, public domain), koto-like plucks */
+S[4].music = (t0, o) => {
+  const b = .6;
+  for (let i = 0; i < 12; i++) play(t0 + i * 2 * b, i % 2 ? 'E3' : 'A2', 1.5, 'koto', .55, o);
+  seq(t0, b, [['A4',1],['A4',1],['B4',2],['A4',1],['A4',1],['B4',2],['A4',1],['B4',1],['C5',1],['B4',1],['A4',1],['B4',.5],['A4',.5],['F4',2],
+    ['E4',1],['C4',1],['E4',1],['F4',1],['E4',1],['E4',.5],['C4',.5],['B3',2]], 'koto', 1.1, o);
+};
+/* the closing screen: Satie's Gymnopédie No. 1 (1888, public domain), its opening phrase twice, then a soft last chord */
+function endMusic(t0, o){ const b = .65; S[2].music(t0, o); S[2].music(t0 + 24 * b, o); chord(t0 + 48 * b, ['D3','A3','D4','F#4'], 5, 'piano', .4, o, .3); }
+
+function newBus(len){
+  if (bus){ const old = bus, n = A.currentTime; old.gain.cancelScheduledValues(n); old.gain.setValueAtTime(old.gain.value, n); old.gain.linearRampToValueAtTime(0, n + .7); setTimeout(() => old.disconnect(), 3000); }
+  const n = A.currentTime, g = A.createGain();
+  g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(1, n + 1.4);
+  if (len){ g.gain.setValueAtTime(1, n + len - 2.5); g.gain.linearRampToValueAtTime(0, n + len); }
+  g.connect(dry); g.connect(wet); bus = g; return n + .3;
+}
+
+/* ---------- flow ---------- */
+let state = 'intro', idx = 0, t0 = performance.now();
+const dots = $('dots');
+dots.innerHTML = S.map((sc, i) => `<button type="button" aria-label="${sc.name}" data-i="${i}"></button>`).join('');
+function goTo(i){
+  idx = i; state = 'scene'; t0 = performance.now();
+  $('cap').classList.remove('on'); $('end').classList.remove('on'); $('ui').classList.add('on');
+  $('cn').textContent = S[i].name; $('cs').textContent = S[i].sub;
+  [...dots.children].forEach((d, j) => d.setAttribute('aria-current', j === i));
+  initExtra(S[i].particles);
+  vidOK = false; vidFail = false;
+  if (S[i].video){ vid.src = S[i].video; vid.load(); vid.play().then(() => { vid.playbackRate = 0.6; vidOK = true; }).catch(() => {}); } else vid.pause();
+  const st = newBus(S[i].len + 2), here = i, b0 = bus;
+  // her own track for this country plays if music/<country>.mp3 exists; otherwise the synthesized sketch plays
+  aud.pause(); aud.src = 'music/' + S[i].slug + '.mp3'; aud.currentTime = 0; aud.muted = muted;
+  aud.play().catch(() => { if (idx === here && state === 'scene' && bus === b0) S[i].music(st, b0); });
+}
+function showEnd(){
+  state = 'end'; t0 = performance.now(); extra = []; aud.pause(); vid.pause();
+  $('cap').classList.remove('on'); $('ui').classList.remove('on');
+  setTimeout(() => { if (state === 'end') $('end').classList.add('on'); }, 1500);
+  endMusic(newBus(0) + 1.2, bus);
+}
+const vid = $('v'); let vidOK = false, vidFail = false; vid.addEventListener('error', () => { vidOK = false; vidFail = true; });
+const aud = new Audio(); aud.preload = 'auto';
+const next = () => idx < S.length - 1 ? goTo(idx + 1) : showEnd();
+setTimeout(() => $('intro').classList.add('on'), 1400);
+$('go').addEventListener('click', () => {
+  if (!A) initAudio(); A.resume();
+  $('intro').classList.remove('on'); state = 'dark'; t0 = performance.now();
+  setTimeout(() => goTo(0), 2600);
+});
+$('nx').addEventListener('click', () => { if (state === 'scene') next(); });
+dots.addEventListener('click', e => { const i = e.target.dataset?.i; if (i != null && A) goTo(+i); });
+$('again').addEventListener('click', () => goTo(0));
+$('snd').addEventListener('click', () => { muted = !muted; if (master) master.gain.setTargetAtTime(muted ? 0 : .9, A.currentTime, .1); $('snd').textContent = muted ? 'Sound on' : 'Mute'; aud.muted = muted; });
+addEventListener('keydown', e => { if (state !== 'scene') return; if (e.key === 'ArrowRight') next(); if (e.key === 'ArrowLeft' && idx > 0) goTo(idx - 1); });
+
+/* ---------- render loop ---------- */
+let last = performance.now();
+function frame(now){
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  const t = (now - t0) / 1000;
+  x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  x.shadowBlur = 0; x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
+  let k = 0, col = '200,190,180', hx = cx, hy = gy - .25 * s;
+  if (state === 'scene'){
+    const sc = S[idx], D = sc.len + 2; col = sc.col;
+    k = sm(0, 4, t) * (1 - sm(D - 3, D, t));
+    if (sc.video && !vidFail){
+      // while the new video loads the screen stays black: the drawn silhouettes only stand in when a video is missing
+      if (vidOK && vid.readyState >= 2){
+        const vr = vid.videoWidth / vid.videoHeight, cr = W / H;
+        const dw = cr > vr ? W : H * vr, dh = cr > vr ? W / vr : H;
+        x.globalAlpha = k; x.drawImage(vid, (W - dw) / 2, (H - dh) / 2, dw, dh); x.globalAlpha = 1;
+      }
+    } else {
+    const sky = x.createLinearGradient(0, 0, 0, gy); sky.addColorStop(0, '#000'); sky.addColorStop(1, rgba(col, .16 * k));
+    x.fillStyle = sky; x.fillRect(0, 0, W, gy);
+    const R = s * (.35 + .55 * k), hg = x.createRadialGradient(hx, hy, 0, hx, hy, R);
+    hg.addColorStop(0, rgba(col, .85 * k)); hg.addColorStop(.35, rgba(col, .3 * k)); hg.addColorStop(1, rgba(col, 0));
+    x.fillStyle = hg; x.fillRect(0, 0, W, H);
+    x.fillStyle = '#020203'; x.strokeStyle = '#020203'; x.shadowColor = rgba(col, .6 * k); x.shadowBlur = 22 * dpr;
+    sc.draw(k, t);
+    x.shadowBlur = 0;
+    x.fillStyle = '#000'; x.fillRect(0, gy, W, H - gy);
+    const hl = x.createLinearGradient(0, 0, W, 0); hl.addColorStop(0, rgba(col, 0)); hl.addColorStop(.5, rgba(col, .5 * k)); hl.addColorStop(1, rgba(col, 0));
+    x.fillStyle = hl; x.fillRect(0, gy, W, 1.2);
+    if (sc.after) sc.after(k, t);
+    }
+    const capOn = t > 3 && t < D - 2.5; $('cap').classList.toggle('on', capOn);
+    if (t > D) next();
+  }
+  /* scene particles */
+  for (const p of extra){
+    if (p.kind === 'petals'){
+      p.y += p.v * dt * .6; p.x += Math.sin(now / 900 + p.p) * dt * .02; if (p.y > 1) { p.y = -.05; p.x = Math.random(); }
+      x.fillStyle = rgba('255,180,210', .75 * k); x.beginPath(); x.ellipse(p.x * W, p.y * H, 3.2, 1.8, now / 700 + p.p, 0, 7); x.fill();
+    } else {
+      p.y -= p.v * dt * .35; p.x += Math.sin(now / 1500 + p.p) * dt * .004; if (p.y < -.05) { p.y = 1.05; p.x = Math.random(); }
+      const px = p.x * W, py = p.y * H, g = x.createRadialGradient(px, py, 0, px, py, 10);
+      g.addColorStop(0, rgba('255,200,110', .9 * k)); g.addColorStop(1, rgba('255,160,60', 0)); x.fillStyle = g; x.fillRect(px - 10, py - 10, 20, 20);
+    }
+  }
+  /* darkness over everything: dim in the middle, fading smoothly to near black at every edge */
+  const vr = Math.hypot(W, H) / 2, vg = x.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, vr);
+  vg.addColorStop(0, 'rgba(0,0,0,.4)'); vg.addColorStop(.35, 'rgba(0,0,0,.46)'); vg.addColorStop(.62, 'rgba(0,0,0,.62)');
+  vg.addColorStop(.82, 'rgba(0,0,0,.8)'); vg.addColorStop(1, 'rgba(0,0,0,.94)');
+  x.fillStyle = vg; x.fillRect(0, 0, W, H);
+  /* dust in the light */
+  const ma = state === 'end' ? .35 : k;
+  for (const m of motes){
+    m.y -= m.v * dt; if (m.y < 0) m.y = 1;
+    const px = m.x * W + Math.sin(now / 2000 + m.p) * 12, py = m.y * H, dd = Math.hypot(px - hx, py - hy) / (s * .8);
+    const a = ma * Math.max(0, 1 - dd) * (.4 + .4 * Math.sin(now / 500 + m.p));
+    if (a > .01){ x.fillStyle = rgba(state === 'end' ? '217,179,140' : col, a); x.fillRect(px, py, 1.6, 1.6); }
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
