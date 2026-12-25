@@ -24,6 +24,6 @@ The closing screen plays a synthesized phrase of Erik Satie's Gymnopédie No. 1 
 
 ## Run it
 
-Open `index.html` through any local web server, for example `python -m http.server`, then visit http://localhost:8000. Browsers block video and audio when the file is opened straight from disk.
+On a computer, download the repository and double-click `index.html`. Keep the videos and the `music` folder next to it, because the page loads them from there. A local web server also works, for example `python -m http.server` and then http://localhost:8000.
 
 The songs belong to their authors. This is a private, personal gift and is not for publication.
